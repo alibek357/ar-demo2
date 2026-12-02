@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>AR namuna</title>
+
+  <!-- Versiyalar qotirilgan (pinned) -->
+  <script src="https://cdn.jsdelivr.net/npm/aframe@1.3.0/dist/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v6.1.0/dist/aframe-extras.loaders.min.js"></script>
+
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; }
+    #hint {
+      position: fixed; left: 0; right: 0; bottom: 16px; text-align: center;
+      color: #fff; background: rgba(0,0,0,.55); padding: 8px 12px; margin: 0 16px;
+      border-radius: 10px; z-index: 10; font-size: 14px; pointer-events: none;
+    }
+  </style>
+
+  <!-- Oddiy gesture: 1 barmoq = aylantirish, 2 barmoq = kattalashtirish -->
+  <script>
+    AFRAME.registerComponent("touch-control", {
+      schema: { minScale: { default: 0.2 }, maxScale: { default: 6 } },
+      init: function () {
+        this.lastX = null;
+        this.lastDist = null;
+        const canvasTarget = document.body;
+        canvasTarget.addEventListener("touchstart", (e) => this.onStart(e), { passive: true });
+        canvasTarget.addEventListener("touchmove", (e) => this.onMove(e), { passive: true });
+        canvasTarget.addEventListener("touchend", () => { this.lastX = null; this.lastDist = null; });
+      },
+      onStart: function (e) {
+        if (e.touches.length === 1) this.lastX = e.touches[0].clientX;
+        if (e.touches.length === 2) this.lastDist = this.dist(e);
+      },
+      onMove: function (e) {
+        const el = this.el;
+        if (e.touches.length === 1 && this.lastX !== null) {
+          const dx = e.touches[0].clientX - this.lastX;
+          this.lastX = e.touches[0].clientX;
+          const r = el.getAttribute("rotation");
+          el.setAttribute("rotation", { x: r.x, y: r.y + dx * 0.5, z: r.z });
+        } else if (e.touches.length === 2 && this.lastDist) {
+          const d = this.dist(e);
+          const factor = d / this.lastDist;
+          this.lastDist = d;
+          const s = el.getAttribute("scale");
+          let n = Math.min(this.data.maxScale, Math.max(this.data.minScale, s.x * factor));
+          el.setAttribute("scale", { x: n, y: n, z: n });
+        }
+      },
+      dist: function (e) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        return Math.hypot(dx, dy);
+      }
+    });
+
+    // Marker topilganda / yo'qolganda ko'rsatma matnini yangilash
+    window.addEventListener("DOMContentLoaded", () => {
+      const marker = document.querySelector("#marker");
+      const hint = document.querySelector("#hint");
+      marker.addEventListener("markerFound", () => (hint.style.display = "none"));
+      marker.addEventListener("markerLost", () => (hint.style.display = "block"));
+
+      // Kamera holatini ko'rsatish (muammoni topish uchun)
+      const status = document.querySelector("#status");
+      if (!window.isSecureContext) {
+        status.textContent = "Xato: sahifa HTTPS emas";
+      } else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        status.textContent = "Xato: bu brauzer kamerani qo'llamaydi. Chrome'da oching";
+      } else {
+        navigator.mediaDevices.getUserMedia({ video: true })
+          .then((st) => { st.getTracks().forEach((t) => t.stop()); status.textContent = "Kamera ruxsat berildi"; })
+          .catch((e) => { status.textContent = "Kamera xatosi: " + e.name; });
+      }
+    });
+  </script>
+</head>
+
+<body>
+  <p id="hint">Kamerani marker (Hiro) tasviriga qarating<br><small id="status">Kamera tekshirilmoqda...</small></p>
+
+  <a-scene
+    vr-mode-ui="enabled: false"
+    loading-screen="enabled: false"
+    renderer="logarithmicDepthBuffer: true; alpha: true"
+    embedded
+    arjs="trackingMethod: best; sourceType: webcam; debugUIEnabled: false;"
+  >
+    <a-assets>
+      <!-- O'zingizning modelingizni assets/model.glb ga qo'ying -->
+      <a-asset-item id="model" src="assets/model.glb"></a-asset-item>
+    </a-assets>
+
+    <!-- Tayyor "hiro" marker: hech qanday .patt fayl kerak emas.
+         O'z markeringiz uchun quyidagicha almashtiring:
+         <a-marker id="marker" type="pattern" url="assets/marker.patt"> -->
+    <a-marker id="marker" preset="hiro">
+      <a-entity
+        gltf-model="#model"
+        animation-mixer="loop: repeat"
+        position="0 0 0"
+        rotation="0 0 0"
+        scale="1 1 1"
+        touch-control
+      ></a-entity>
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
+</body>
+</html>
